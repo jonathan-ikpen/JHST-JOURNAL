@@ -81,7 +81,23 @@ okay push and also add this new conversation history to our @.agent/conversation
 
 ### Planner Response
 
-Pushed the CMS instructions change as `84a920c` and exported this conversation. At the time of writing, that change still had to be deployed through the DirectAdmin Terminal.
+Pushed the CMS instructions change as `84a920c` and exported this conversation. The export itself was pushed as `f824d83`.
+
+### User Input
+
+[pasted the Terminal output of the deployment]
+
+### Planner Response
+
+Migrations pages 0020 and 0021 ran OK and the deployment finished with DEPLOYED. Verified on the live Publication Fees page: the instructions now load from the CMS, and the N50,000 and $40 fees, account number and confirmation phone number still show correctly. All code from this conversation is on both GitHub and the live site. Suggested fixing the DOI retry gap next, before papers from the current call (closing 31 January 2027) are published.
+
+### User Input
+
+update the conversation history
+
+### Planner Response
+
+Updated this file with the final deployment and the current open items.
 
 ## Still Open
 
@@ -90,5 +106,5 @@ Pushed the CMS instructions change as `84a920c` and exported this conversation. 
 3. Whether `eic@jhst.org` on the Editorial Team page should change.
 4. Whether to remove the October 2024 maintenance notice and the call for papers with a March 2025 deadline.
 5. Whether to add +2348035502953, shown on the call for papers flyer, to the Contact page.
-6. The 4 older test failures and the DOI retry gap.
+6. The DOI retry gap (suggested next): a DOI rejected by Crossref after the upload was accepted stays "pending", is never resubmitted, and nobody is told. Also the 4 older test failures.
 7. The grammar and similarity checker, not started.
