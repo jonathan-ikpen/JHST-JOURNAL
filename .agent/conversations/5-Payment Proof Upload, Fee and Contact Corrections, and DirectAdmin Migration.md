@@ -99,6 +99,39 @@ update the conversation history
 
 Updated this file with the final deployment and the current open items.
 
+### User Input
+
+tell me what you intend to do about the retry gap - i still dont understand ... yes go ahead
+
+### Planner Response
+
+Explained it: Crossref answering "received" is not approval. It processes the file later and may reject it, which the site never found out. That is how article 5's missing ISSN went unnoticed. Built:
+
+- `get_deposit_result` reads Crossref's submission log (`/servlet/submissionDownload`, username as `email/role`), looked up by file name. Each upload is now named after its own batch ID. Unclear replies count as "unknown" and leave the article pending.
+- New status `rejected` and field `crossref_message`. Editors are told once, by notification and email. `failed` now means only that the upload failed, and it is retried by the 30-minute cron job.
+- Fixed the job resending an article that Crossref had already received.
+- The lookup URL contains the password, so its exceptions are never logged.
+
+### User Input
+
+only people with admin access? editors cant? ... can the admin or editor fix that reason on the dashboard before clicking on the resubmit button?
+
+### Planner Response
+
+- **Resubmit to Crossref:** for editors on the manuscript's dashboard page, and for superadmins on the Article page and list in the admin. Only for rejected or failed DOIs.
+- **Fix DOI details:** editors can correct the title, main author's name, affiliation and ORCID, co-authors, their affiliations and page numbers, then save and resubmit. Changes are recorded in the admin History. The ISSN, volume, issue and publication date stay in the admin because they affect other articles.
+- **ORCID:** format and checksum are validated (`journal/orcid.py`), pasted orcid.org links are accepted, superadmins can edit it, and an invalid one is left out of the deposit.
+
+Migrations journal 0025 and 0026. Pushed `d36ee8a`, deployed, and the main pages load normally. A read-only lookup of article 5's submission by batch ID, using the real account, returned "Success / Successfully added" in the layout the code expects.
+
+### User Input
+
+yes [add the DOI work to this file and push it]
+
+### Planner Response
+
+Updated this file.
+
 ## Still Open
 
 1. Go54 Tier 2 reply about SSH.
@@ -106,5 +139,6 @@ Updated this file with the final deployment and the current open items.
 3. Whether `eic@jhst.org` on the Editorial Team page should change.
 4. Whether to remove the October 2024 maintenance notice and the call for papers with a March 2025 deadline.
 5. Whether to add +2348035502953, shown on the call for papers flyer, to the Contact page.
-6. The DOI retry gap (suggested next): a DOI rejected by Crossref after the upload was accepted stays "pending", is never resubmitted, and nobody is told. Also the 4 older test failures.
-7. The grammar and similarity checker, not started.
+6. Confirm the Crossref lookup by file name with the first real paper published. If its DOI is still pending after a few hours, switch `get_deposit_result` to `doi_batch_id`, which is known to work.
+7. The 4 older test failures.
+8. The grammar and similarity checker, not started.
