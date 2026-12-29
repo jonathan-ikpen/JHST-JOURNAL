@@ -100,6 +100,9 @@ STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
+# Files that must never be served by URL (e.g. proof of payment receipts).
+PRIVATE_MEDIA_ROOT = os.path.join(BASE_DIR, 'private_media')
+
 # Default primary key field type
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 

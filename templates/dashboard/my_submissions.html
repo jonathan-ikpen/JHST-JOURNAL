@@ -141,12 +141,12 @@
             <span
               class="inline-flex items-center px-2 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 animate-pulse"
             >
-              Awaiting Payment
+              {% if manuscript.payment_proof %}Proof Under Review{% else %}Awaiting Payment{% endif %}
             </span>
             <a
-              href="{% url 'publication_fees' %}"
+              href="{% url 'my_submission_detail' manuscript.id %}"
               class="block text-[10px] text-primary hover:underline mt-1 font-medium"
-              >View Instructions</a
+              >{% if manuscript.payment_proof %}View Details{% else %}Pay &amp; Upload Proof{% endif %}</a
             >
             {% endif %} {% else %}
             <span class="text-slate-400 text-xs">-</span>

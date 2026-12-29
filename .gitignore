@@ -9,3 +9,4 @@ staticfiles/*
 /logs
 logs/
 logs
+private_media/

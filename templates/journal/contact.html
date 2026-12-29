@@ -39,6 +39,12 @@
               <span class="material-icons text-primary text-base">email</span>
               <a href="mailto:{{ page.principal_email }}" class="hover:underline">{{ page.principal_email }}</a>
             </p>
+            {% if page.principal_email_2 %}
+            <p class="flex items-center text-sm gap-2 mb-1">
+              <span class="material-icons text-primary text-base">email</span>
+              <a href="mailto:{{ page.principal_email_2 }}" class="hover:underline">{{ page.principal_email_2 }}</a>
+            </p>
+            {% endif %}
             <p class="flex items-center text-sm gap-2">
               <span class="material-icons text-primary text-base">phone</span>
               <span>{{ page.principal_phone }}</span>

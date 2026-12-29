@@ -245,8 +245,9 @@ class Command(BaseCommand):
             'office_address_line2': 'Delta State, Nigeria.',
             'principal_name': 'Dr. Fredrick B. Owoyemi',
             'principal_role': 'Editor-in-Chief',
-            'principal_email': 'eic@jhst.org',
-            'principal_phone': '+234 800 123 4567',
+            'principal_email': 'owoyemi_fb@pti.edu.ng',
+            'principal_email_2': 'jhst@pti.edu.ng',
+            'principal_phone': '+2348033534864',
             'support_name': 'Tech Support Team',
             'support_role': 'For technical issues with submission',
             'support_email': 'support@jhst.org',
@@ -264,7 +265,7 @@ class Command(BaseCommand):
             'international_fee': '$20',
             'international_currency': 'USD',
             'domestic_label': 'Domestic Authors (Nigeria)',
-            'domestic_fee': '₦30,000',
+            'domestic_fee': '₦50,000',
             'domestic_currency': 'NGN',
             'fee_note': _p(
                 '* Fees are subject to change. The applicable fee is the one in effect '
@@ -280,10 +281,14 @@ class Command(BaseCommand):
                 'made at the time of submission.'
             ),
             'payment_methods_text': _p(
-                'Payment details (Bank Transfer/Online Payment) will be included in the '
-                'acceptance letter. Please do not make any payments until you receive an '
-                'official invoice from the Editorial Office.'
+                'Pay by bank transfer to the account below, and only after your manuscript has '
+                'been accepted for publication.'
             ),
+            'bank_account_name': 'PTI RESEARCH GRANT',
+            'bank_account_number': '1229744647',
+            'bank_name': 'Zenith Bank',
+            'payment_confirm_phone': '08033534864',
+            'payment_confirm_email': 'owoyemi_fb@pti.edu.ng',
         })
         self.stdout.write('  OK PublicationFeesPage')
 
@@ -384,7 +389,7 @@ class Command(BaseCommand):
                 'order': 6,
             },
             {
-                'name': 'Prof. Folade Gbenga',
+                'name': 'Prof. Falode Gbenga',
                 'role_type': 'editorial_board',
                 'affiliation': 'University of Ibadan, Oyo State',
                 'bio': 'Petroleum Energy economics and law',
@@ -776,9 +781,9 @@ class Command(BaseCommand):
                 'technical quality.'
             ),
             'publication_fees_text': _p(
-                'An article publication fee of Thirty Thousand Naira only (₦30,000.00) or One '
+                'An article publication fee of Fifty Thousand Naira only (₦50,000.00) or One '
                 'Hundred Dollars (100 USD) will be charged on any article accepted for publication. '
-                'Payment details will be provided upon acceptance.'
+                'Payment details are on the Publication Fees page.'
             ),
             'checklist_items': _ul(
                 'The manuscript has not been previously published nor under consideration by another journal.\n'

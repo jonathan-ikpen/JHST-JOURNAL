@@ -64,6 +64,28 @@
           {{ page.payment_methods_title }}
         </h2>
         {{ page.payment_methods_text|safe }}
+        {% if page.bank_account_number %}
+        <div class="bg-gray-50 dark:bg-gray-800 p-6 rounded border border-gray-100 dark:border-gray-700 my-6">
+          <p class="mb-1"><strong>Account Name:</strong> {{ page.bank_account_name }}</p>
+          <p class="mb-1"><strong>Account Number:</strong> {{ page.bank_account_number }}</p>
+          <p><strong>Bank:</strong> {{ page.bank_name }}</p>
+        </div>
+        {% endif %}
+        <h3 class="text-lg font-bold text-gray-800 dark:text-gray-100 mb-3">How to submit your proof of payment</h3>
+        <ol class="list-decimal pl-6 space-y-1 mb-6">
+          <li>Log in and open <a href="{% url 'my_submissions' %}" class="text-primary hover:underline">My Submissions</a>.</li>
+          <li>Open the accepted manuscript you paid for.</li>
+          <li>Under <strong>Publication Fee</strong>, upload your receipt (PDF, JPG or PNG, up to 5 MB).</li>
+          <li>The editorial office will check it, and you will be notified once your payment is confirmed.</li>
+        </ol>
+        {% if page.payment_confirm_phone or page.payment_confirm_email %}
+        <p>
+          <strong>To confirm your payment:</strong>
+          {% if page.payment_confirm_phone %}<a href="tel:{{ page.payment_confirm_phone }}" class="text-primary hover:underline">{{ page.payment_confirm_phone }}</a>{% endif %}
+          {% if page.payment_confirm_phone and page.payment_confirm_email %}or{% endif %}
+          {% if page.payment_confirm_email %}<a href="mailto:{{ page.payment_confirm_email }}" class="text-primary hover:underline">{{ page.payment_confirm_email }}</a>{% endif %}
+        </p>
+        {% endif %}
       </div>
     </div>
   </div>

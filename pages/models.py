@@ -113,6 +113,7 @@ class ContactPage(SingletonMixin, models.Model):
     principal_name         = models.CharField(max_length=200)
     principal_role         = models.CharField(max_length=200)
     principal_email        = models.CharField(max_length=200)
+    principal_email_2      = models.CharField(max_length=200, blank=True)
     principal_phone        = models.CharField(max_length=50)
     support_contact_title  = models.CharField(max_length=100, default='Support Contact')
     support_name           = models.CharField(max_length=200)
@@ -142,6 +143,13 @@ class PublicationFeesPage(SingletonMixin, models.Model):
     waiver_policy_text     = RichTextField()
     payment_methods_title  = models.CharField(max_length=100, default='Payment Methods')
     payment_methods_text   = RichTextField()
+    bank_account_name      = models.CharField(max_length=200, blank=True)
+    bank_account_number    = models.CharField(max_length=50, blank=True)
+    bank_name              = models.CharField(max_length=100, blank=True)
+    payment_confirm_phone  = models.CharField(max_length=50, blank=True)
+    payment_confirm_email  = models.EmailField(
+        blank=True, help_text='Shown to authors, and emailed whenever a proof of payment is uploaded.'
+    )
 
     class Meta:
         verbose_name = 'Publication Fees Page'

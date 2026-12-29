@@ -4,6 +4,7 @@ from django.utils import timezone
 from ckeditor.fields import RichTextField
 
 from .crossref import validate_crossref_doi
+from .storage import private_storage
 
 class User(AbstractUser):
     is_researcher = models.BooleanField(default=False)
@@ -16,6 +17,9 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+def payment_proof_path(instance, filename):
+    return f'payment_proofs/{instance.pk}/{filename}'
 
 class Manuscript(models.Model):
     STATUS_CHOICES = [
@@ -38,6 +42,11 @@ class Manuscript(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='submitted')
     keywords = models.CharField(max_length=255, help_text="Comma-separated keywords")
     is_paid = models.BooleanField(default=False, help_text="Has the publication fee been paid?")
+    payment_proof = models.FileField(
+        upload_to=payment_proof_path, storage=private_storage, blank=True, null=True,
+        help_text="Receipt uploaded by the author. Stored privately, outside the public media folder."
+    )
+    payment_proof_uploaded_at = models.DateTimeField(null=True, blank=True)
     response_to_reviewers = models.TextField(blank=True, help_text="Author's response to reviewer concerns")
     current_round = models.PositiveIntegerField(default=1, help_text="The current version/cycle identifier")
     

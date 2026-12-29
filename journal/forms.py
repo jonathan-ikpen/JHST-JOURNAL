@@ -64,6 +64,30 @@ class ManuscriptForm(forms.ModelForm):
                 'class': 'w-full px-4 py-3 border border-slate-300 rounded shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary text-sm dark:bg-card-dark dark:border-slate-600 dark:text-white transition-all duration-200'
             })
 
+class PaymentProofForm(forms.Form):
+    MAX_SIZE = 5 * 1024 * 1024
+    # Allowed extensions and the leading bytes a genuine file must have.
+    SIGNATURES = {
+        'pdf': b'%PDF',
+        'jpg': b'\xff\xd8\xff',
+        'jpeg': b'\xff\xd8\xff',
+        'png': b'\x89PNG\r\n\x1a\n',
+    }
+
+    payment_proof = forms.FileField(error_messages={'required': 'Please choose a file to upload.'})
+
+    def clean_payment_proof(self):
+        proof = self.cleaned_data['payment_proof']
+        extension = proof.name.rsplit('.', 1)[-1].lower()
+        signature = self.SIGNATURES.get(extension)
+        header = proof.read(8)
+        proof.seek(0)
+        if signature is None or not header.startswith(signature):
+            raise forms.ValidationError("Please upload your receipt as a PDF, JPG or PNG file.")
+        if proof.size > self.MAX_SIZE:
+            raise forms.ValidationError("The file is too large. The maximum size is 5 MB.")
+        return proof
+
 class ReviewForm(forms.ModelForm):
     class Meta:
         model = Review

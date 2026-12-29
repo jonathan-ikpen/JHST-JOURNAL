@@ -1,4 +1,8 @@
-from django.test import TestCase
+import tempfile
+from unittest import mock
+
+from django.core import mail
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -579,3 +583,91 @@ class PasswordResetTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'invalid or has expired')
+
+
+# ---------------------------------------------------------------------------
+# Proof of payment tests
+# ---------------------------------------------------------------------------
+
+class PaymentProofTests(TestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        create_all_singletons()
+        PublicationFeesPage.objects.filter(pk=1).update(
+            bank_account_number='1229744647', payment_confirm_email='payments@example.com',
+        )
+        cls.author = User.objects.create_user('payer', 'payer@example.com', 'Pass123!', is_researcher=True)
+        cls.other = User.objects.create_user('other', 'other@example.com', 'Pass123!', is_researcher=True)
+        cls.editor = User.objects.create_user('payeditor', 'ed@example.com', 'Pass123!', is_editor=True)
+        cls.admin = User.objects.create_superuser('payadmin', 'admin@example.com', 'Pass123!')
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        override = override_settings(PRIVATE_MEDIA_ROOT=tmp.name, MEDIA_ROOT=tmp.name)
+        # The field resolves its storage once at import, so point it at the temp folder.
+        storage = Manuscript._meta.get_field('payment_proof').storage
+        patcher = mock.patch.dict(storage.__dict__, {'location': tmp.name, 'base_location': tmp.name})
+        for ctx in (override, patcher):
+            ctx.__enter__()
+            self.addCleanup(ctx.__exit__, None, None, None)
+        self.manuscript = make_manuscript(self.author, 'accepted')
+        mail.outbox.clear()  # drop the acceptance email sent by the status signal
+
+    def _upload(self, user=None, name='receipt.pdf', content=b'%PDF-1.4 receipt'):
+        self.client.force_login(user or self.author)
+        resp = self.client.post(
+            reverse('upload_payment_proof', args=[self.manuscript.id]),
+            {'payment_proof': SimpleUploadedFile(name, content)},
+        )
+        self.manuscript.refresh_from_db()
+        return resp
+
+    def test_author_uploads_and_staff_are_told(self):
+        self._upload()
+        self.assertTrue(self.manuscript.payment_proof)
+        self.assertFalse(self.manuscript.is_paid)
+        self.assertTrue(self.editor.notifications.filter(message__contains='Proof of payment').exists())
+        self.assertEqual({m.to[0] for m in mail.outbox}, {'ed@example.com', 'payments@example.com'})
+
+    def test_only_author_editor_and_admin_can_download(self):
+        self._upload()
+        url = reverse('view_payment_proof', args=[self.manuscript.id])
+        for user, code in ((self.author, 200), (self.editor, 200), (self.admin, 200), (self.other, 404)):
+            self.client.force_login(user)
+            resp = self.client.get(url)
+            self.assertEqual(resp.status_code, code, user.username)
+            resp.close()
+        self.client.logout()
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+    def test_rejects_bad_uploads(self):
+        self.assertEqual(self._upload(user=self.other).status_code, 404)
+        self._upload(name='virus.exe')
+        self._upload(name='fake.pdf', content=b'<html>')
+        self._upload(content=b'%PDF' + b'0' * (5 * 1024 * 1024))
+        self.assertFalse(self.manuscript.payment_proof)
+        Manuscript.objects.filter(pk=self.manuscript.pk).update(status='submitted')
+        self._upload()
+        self.assertFalse(self.manuscript.payment_proof)
+
+    def test_pages_show_payment_details_and_proof(self):
+        self.client.force_login(self.author)
+        detail = reverse('my_submission_detail', args=[self.manuscript.id])
+        self.assertContains(self.client.get(detail), '1229744647')
+        self._upload()
+        self.assertContains(self.client.get(detail), 'awaiting verification')
+        self.assertContains(self.client.get(reverse('my_submissions')), 'Proof Under Review')
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(reverse('dashboard')), 'View proof')
+        self.assertContains(
+            self.client.get(reverse('dashboard_manuscript_detail', args=[self.manuscript.id])),
+            'Download proof of payment')
+        self.client.force_login(self.admin)
+        self.assertContains(self.client.get(reverse('admin:journal_manuscript_change', args=[self.manuscript.id])), 'Download')
+        self.assertContains(self.client.get(reverse('publication_fees')), '1229744647')
+
+    def test_hidden_announcement_is_not_reachable(self):
+        hidden = Announcement.objects.create(title='x', short_description='x', content='x', is_active=False)
+        self.assertEqual(self.client.get(reverse('announcement_detail', args=[hidden.id])).status_code, 404)

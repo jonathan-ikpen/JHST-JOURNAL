@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+</head>
+<body style="font-family: Arial, sans-serif; color: #333; line-height: 1.6; max-width: 600px; margin: 0 auto; padding: 20px;">
+    <h2>Proof of Payment Uploaded</h2>
+    <p>Hello,</p>
+    <p><strong>{{ author_name }}</strong> has uploaded proof of payment for the publication fee.</p>
+    <p><strong>Title:</strong> {{ title }}</p>
+    <p>Please log in, check the receipt against the bank account, and mark the manuscript as paid.</p>
+    <p style="text-align: center; margin: 30px 0;">
+        <a href="{{ manuscript_url }}" style="background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 24px; border-radius: 4px; display: inline-block; font-weight: bold;">Review Payment</a>
+    </p>
+    <hr style="border: none; border-top: 1px solid #eee; margin: 30px 0;">
+    <p style="font-size: 12px; color: #999;">&copy; {% now "Y" %} Journal of Hydrocarbon Science and Technology. All rights reserved.</p>
+</body>
+</html>

@@ -1,5 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
-from django.http import Http404
+from django.http import FileResponse, Http404
 from django.contrib.auth import login, get_user_model
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
@@ -13,10 +13,11 @@ from django.utils.encoding import force_bytes, force_str
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from .forms import ResearcherRegistrationForm, ManuscriptForm, ReviewForm, VolumeForm, IssueForm, UserProfileForm, RevisionForm
+from .forms import ResearcherRegistrationForm, ManuscriptForm, ReviewForm, VolumeForm, IssueForm, UserProfileForm, RevisionForm, PaymentProofForm
 from .models import Manuscript, Review, User, Issue, Article, Volume, Notification, Announcement
 from .decorators import verified_email_required
 from .crossref import generate_doi, deposit_to_crossref, check_deposit_status
+from pages.models import PublicationFeesPage
 
 def _send_notification_email(subject, message, recipient_list, html_message=None):
     """
@@ -403,7 +404,8 @@ def my_submission_detail(request, manuscript_id):
         
     return render(request, 'dashboard/my_submission_detail.html', {
         'manuscript': manuscript,
-        'author_responses': author_responses
+        'author_responses': author_responses,
+        'fees_page': PublicationFeesPage.objects.filter(pk=1).first(),
     })
 
 @login_required
@@ -808,6 +810,71 @@ def submit_revision(request, manuscript_id):
     })
 
 @login_required
+def upload_payment_proof(request, manuscript_id):
+    manuscript = get_object_or_404(Manuscript, id=manuscript_id, author=request.user)
+
+    if request.method != 'POST':
+        return redirect('my_submission_detail', manuscript_id=manuscript.id)
+
+    if manuscript.is_paid or manuscript.status not in ('accepted', 'published'):
+        messages.error(request, "Proof of payment can only be uploaded for an accepted manuscript with an unpaid fee.")
+        return redirect('my_submission_detail', manuscript_id=manuscript.id)
+
+    form = PaymentProofForm(request.POST, request.FILES)
+    if not form.is_valid():
+        for error in form.errors.get('payment_proof', []):
+            messages.error(request, error)
+        return redirect('my_submission_detail', manuscript_id=manuscript.id)
+
+    manuscript.payment_proof = form.cleaned_data['payment_proof']
+    manuscript.payment_proof_uploaded_at = timezone.now()
+    manuscript.save()
+
+    author_name = manuscript.author.get_full_name() or manuscript.author.username
+    detail_path = reverse('dashboard_manuscript_detail', args=[manuscript.id])
+    editors = User.objects.filter(is_editor=True)
+    for editor in editors:
+        Notification.objects.create(
+            recipient=editor,
+            message=f"Proof of payment uploaded by {author_name} for '{manuscript.title}'.",
+            link=detail_path
+        )
+
+    # Email the editors plus whoever confirms payments (set in the CMS).
+    recipients = {editor.email for editor in editors if editor.email}
+    fees_page = PublicationFeesPage.objects.filter(pk=1).first()
+    if fees_page and fees_page.payment_confirm_email:
+        recipients.add(fees_page.payment_confirm_email)
+    for recipient in sorted(recipients):
+        _send_notification_email(
+            f"Proof of Payment Uploaded: {manuscript.title}",
+            f"{author_name} has uploaded proof of payment for '{manuscript.title}'. Please log in to the dashboard to verify it.",
+            [recipient],
+            html_message=render_to_string('emails/payment_proof_uploaded.html', {
+                'author_name': author_name,
+                'title': manuscript.title,
+                'manuscript_url': request.build_absolute_uri(detail_path),
+            })
+        )
+
+    messages.success(request, "Your proof of payment has been uploaded. The editorial office will verify it shortly.")
+    return redirect('my_submission_detail', manuscript_id=manuscript.id)
+
+@login_required
+def view_payment_proof(request, manuscript_id):
+    manuscript = get_object_or_404(Manuscript, id=manuscript_id)
+    user = request.user
+    if not (user.is_editor or user.is_superuser or manuscript.author_id == user.id):
+        raise Http404
+    if not manuscript.payment_proof:
+        raise Http404
+    try:
+        proof = manuscript.payment_proof.open('rb')
+    except FileNotFoundError:
+        raise Http404
+    return FileResponse(proof, as_attachment=True, filename=manuscript.payment_proof.name.rsplit('/', 1)[-1])
+
+@login_required
 def mark_as_paid(request, manuscript_id):
     if not request.user.is_editor:
         return redirect('dashboard')
@@ -1062,7 +1129,7 @@ def announcements(request):
     return render(request, 'journal/announcements.html', {'announcements': announcements})
 
 def announcement_detail(request, announcement_id):
-    announcement = get_object_or_404(Announcement, id=announcement_id)
+    announcement = get_object_or_404(Announcement, id=announcement_id, is_active=True)
     return render(request, 'journal/announcement_detail.html', {'announcement': announcement})
 
 @login_required

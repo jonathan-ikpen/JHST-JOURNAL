@@ -220,12 +220,34 @@
           Please complete the publication fee payment to proceed with
           publication.
         </p>
+        {% if fees_page.bank_account_number %}
+        <p class="text-xs text-amber-800 dark:text-amber-200 mb-3">
+          Domestic fee: <strong>{{ fees_page.domestic_fee }}</strong><br />
+          {{ fees_page.bank_account_name }}<br />
+          <strong>{{ fees_page.bank_account_number }}</strong> ({{ fees_page.bank_name }})
+        </p>
+        {% endif %}
         <a
           href="{% url 'publication_fees' %}"
           class="text-primary hover:underline text-xs font-bold"
           >View Payment Instructions &rarr;</a
         >
       </div>
+      <form method="post" enctype="multipart/form-data" action="{% url 'upload_payment_proof' manuscript.id %}" class="mt-4">
+        {% csrf_token %}
+        <label for="payment_proof" class="block text-sm font-bold text-slate-700 dark:text-slate-200 mb-1">
+          {% if manuscript.payment_proof %}Replace proof of payment{% else %}Upload proof of payment{% endif %}
+        </label>
+        <p class="text-xs text-slate-500 mb-2">PDF, JPG or PNG, up to 5 MB.</p>
+        <input type="file" id="payment_proof" name="payment_proof" accept=".pdf,.jpg,.jpeg,.png" required class="block w-full text-xs text-slate-600 dark:text-slate-300 mb-3" />
+        <button type="submit" class="w-full bg-primary hover:bg-opacity-90 text-white font-bold py-2 rounded transition shadow-sm text-sm">Upload</button>
+      </form>
+      {% endif %}
+      {% if manuscript.payment_proof %}
+      <p class="text-xs text-slate-500 mt-4">
+        Proof uploaded {{ manuscript.payment_proof_uploaded_at|date:"M d, Y" }}{% if not manuscript.is_paid %}, awaiting verification{% endif %}.
+        <a href="{% url 'view_payment_proof' manuscript.id %}" class="text-primary hover:underline text-xs font-bold">Download</a>
+      </p>
       {% endif %}
     </div>
     {% endif %}

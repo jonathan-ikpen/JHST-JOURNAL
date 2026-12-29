@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
+from django.urls import reverse
+from django.utils.html import format_html
 from .models import User, Manuscript, Review, Volume, Issue, Article, Announcement
 from .crossref import validate_crossref_doi
 
@@ -25,9 +27,17 @@ class ReviewInline(admin.TabularInline):
 
 class ManuscriptAdmin(admin.ModelAdmin):
     inlines = [ReviewInline]
-    list_display = ('title', 'author', 'status', 'submitted_date')
-    list_filter = ('status', 'submitted_date')
+    list_display = ('title', 'author', 'status', 'is_paid', 'payment_proof_link', 'submitted_date')
+    list_filter = ('status', 'is_paid', 'submitted_date')
     search_fields = ('title', 'author__username')
+    exclude = ('payment_proof',)
+    readonly_fields = ('payment_proof_link', 'payment_proof_uploaded_at')
+
+    @admin.display(description='Proof of payment')
+    def payment_proof_link(self, obj):
+        if not obj.payment_proof:
+            return '-'
+        return format_html('<a href="{}">Download</a>', reverse('view_payment_proof', args=[obj.pk]))
 
 class ArticleAdmin(admin.ModelAdmin):
     list_display = ('manuscript', 'issue', 'doi', 'doi_status', 'crossref_batch_id')

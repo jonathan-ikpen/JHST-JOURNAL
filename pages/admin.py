@@ -86,7 +86,7 @@ class ContactPageAdmin(SingletonPageAdmin):
         )}),
         ('Principal Contact', {'fields': (
             'principal_contact_title',
-            'principal_name', 'principal_role', 'principal_email', 'principal_phone',
+            'principal_name', 'principal_role', 'principal_email', 'principal_email_2', 'principal_phone',
         )}),
         ('Support Contact', {'fields': (
             'support_contact_title',
@@ -108,6 +108,10 @@ class PublicationFeesPageAdmin(SingletonPageAdmin):
             'submission_fees_title', 'submission_fees_text',
             'waiver_policy_title', 'waiver_policy_text',
             'payment_methods_title', 'payment_methods_text',
+        )}),
+        ('Bank Details & Payment Confirmation', {'fields': (
+            'bank_account_name', 'bank_account_number', 'bank_name',
+            'payment_confirm_phone', 'payment_confirm_email',
         )}),
     )
 

@@ -198,6 +198,15 @@
         {% endif %}
       </div>
 
+      <p class="text-xs text-slate-500 mb-4">
+        {% if manuscript.payment_proof %}
+        Proof uploaded {{ manuscript.payment_proof_uploaded_at|date:"M d, Y" }}.
+        <a href="{% url 'view_payment_proof' manuscript.id %}" class="text-primary hover:underline text-xs font-bold">Download proof of payment</a>
+        {% else %}
+        No proof of payment uploaded yet.
+        {% endif %}
+      </p>
+
       {% if not manuscript.is_paid %}
       <div class="border-t border-slate-100 dark:border-slate-800 pt-4">
         <p class="text-xs text-slate-500 mb-3">
