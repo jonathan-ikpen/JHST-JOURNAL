@@ -112,7 +112,9 @@ Profile{% endblock %} {% block content %}
             class="block text-sm font-bold text-gray-700 dark:text-gray-300 mb-1"
             >ORCID iD</label
           >
-          {{ form.orcid }}
+          {{ form.orcid }} {% if form.orcid.errors %}
+          <p class="text-red-500 text-xs mt-1">{{ form.orcid.errors.0 }}</p>
+          {% endif %}
           <p class="text-xs text-gray-500 mt-1">Format: XXXX-XXXX-XXXX-XXXX</p>
         </div>
       </div>

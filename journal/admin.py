@@ -1,16 +1,17 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
+from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils.html import format_html
 from .models import User, Manuscript, Review, Volume, Issue, Article, Announcement
-from .crossref import validate_crossref_doi
+from .crossref import submit_article, validate_crossref_doi
 
 class CustomUserAdmin(UserAdmin):
     fieldsets = UserAdmin.fieldsets + (
-        ('Role & Affiliation', {'fields': ('is_researcher', 'is_reviewer', 'is_editor', 'affiliation')}),
+        ('Role & Affiliation', {'fields': ('is_researcher', 'is_reviewer', 'is_editor', 'affiliation', 'orcid')}),
     )
     add_fieldsets = UserAdmin.add_fieldsets + (
-        ('Role & Affiliation', {'fields': ('is_researcher', 'is_reviewer', 'is_editor', 'affiliation')}),
+        ('Role & Affiliation', {'fields': ('is_researcher', 'is_reviewer', 'is_editor', 'affiliation', 'orcid')}),
     )
     list_display = UserAdmin.list_display + ('is_researcher', 'is_reviewer', 'is_editor', 'affiliation')
     list_filter = UserAdmin.list_filter + ('is_researcher', 'is_reviewer', 'is_editor')
@@ -43,7 +44,34 @@ class ArticleAdmin(admin.ModelAdmin):
     list_display = ('manuscript', 'issue', 'doi', 'doi_status', 'crossref_batch_id')
     list_filter = ('doi_status', 'issue')
     search_fields = ('manuscript__title', 'doi')
-    readonly_fields = ('doi', 'doi_status', 'crossref_batch_id')
+    readonly_fields = ('doi', 'doi_status', 'crossref_message', 'crossref_batch_id')
+    change_form_template = 'admin/journal/article/change_form.html'
+    actions = ['resubmit_to_crossref']
+
+    @admin.action(description='Resubmit selected articles to Crossref', permissions=['change'])
+    def resubmit_to_crossref(self, request, queryset):
+        for article in queryset:
+            self._resubmit(request, article)
+
+    def _resubmit(self, request, article):
+        if article.doi_status not in ('failed', 'rejected') or not article.doi:
+            self.message_user(
+                request, f"'{article}' was not resubmitted: its DOI status is {article.get_doi_status_display()}.",
+                messages.WARNING)
+        elif submit_article(article):
+            self.message_user(
+                request, f"'{article}' was sent to Crossref. The result usually arrives within about 30 minutes.",
+                messages.SUCCESS)
+        else:
+            self.message_user(
+                request, f"Could not send '{article}' to Crossref, it will be retried: {article.crossref_message}",
+                messages.ERROR)
+
+    def response_change(self, request, obj):
+        if '_resubmit_crossref' in request.POST:
+            self._resubmit(request, obj)
+            return HttpResponseRedirect(request.path)
+        return super().response_change(request, obj)
 
     def save_model(self, request, obj, form, change):
         # Enforce prefix validation even for superusers — placeholders die here.

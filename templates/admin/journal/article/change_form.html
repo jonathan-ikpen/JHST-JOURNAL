@@ -1,0 +1,12 @@
+{% extends "admin/change_form.html" %}
+{% block submit_buttons_bottom %}
+{% if original.doi_status == 'failed' or original.doi_status == 'rejected' %}
+{% if has_change_permission %}
+<div class="submit-row">
+  <p style="margin: 0 auto 0 0;">Fix the problem shown in <strong>Crossref message</strong> first, then resubmit.</p>
+  <input type="submit" value="Resubmit to Crossref" name="_resubmit_crossref">
+</div>
+{% endif %}
+{% endif %}
+{{ block.super }}
+{% endblock %}

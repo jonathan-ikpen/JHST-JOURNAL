@@ -4,6 +4,7 @@ from django.utils import timezone
 from ckeditor.fields import RichTextField
 
 from .crossref import validate_crossref_doi
+from .orcid import validate_orcid
 from .storage import private_storage
 
 class User(AbstractUser):
@@ -13,7 +14,7 @@ class User(AbstractUser):
     is_email_verified = models.BooleanField(default=False)
     affiliation = models.CharField(max_length=255, blank=True)
     avatar = models.ImageField(upload_to='avatars/', blank=True, null=True)
-    orcid = models.CharField(max_length=19, blank=True, null=True, help_text="Format: XXXX-XXXX-XXXX-XXXX")
+    orcid = models.CharField(max_length=19, blank=True, null=True, validators=[validate_orcid], help_text="Format: XXXX-XXXX-XXXX-XXXX")
 
     def __str__(self):
         return self.username
@@ -193,7 +194,8 @@ class Article(models.Model):
         ('none', 'No DOI'),
         ('pending', 'Pending Registration'),
         ('registered', 'Registered'),
-        ('failed', 'Deposit Failed'),
+        ('failed', 'Upload Failed (will retry)'),
+        ('rejected', 'Rejected by Crossref'),
     ]
 
     manuscript = models.OneToOneField(Manuscript, on_delete=models.CASCADE)
@@ -211,7 +213,10 @@ class Article(models.Model):
     )
     crossref_batch_id = models.CharField(
         max_length=100, blank=True, null=True,
-        help_text="Submission/batch ID returned by Crossref for the last deposit."
+        help_text="Batch ID of the last deposit Crossref received."
+    )
+    crossref_message = models.TextField(
+        blank=True, help_text="Why the last Crossref upload failed or was rejected."
     )
 
     def __str__(self):

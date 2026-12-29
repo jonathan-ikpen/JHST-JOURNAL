@@ -1,7 +1,9 @@
+import io
 import tempfile
 from unittest import mock
 
 from django.core import mail
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.contrib.auth import get_user_model
@@ -399,6 +401,9 @@ from journal.crossref import (
 from django.core.exceptions import ValidationError
 from journal.models import Article, Issue, Volume
 from unittest.mock import patch
+from django.contrib.admin.models import LogEntry
+from journal.forms import UserProfileForm
+from journal.orcid import is_valid_orcid
 
 
 def make_published_article(author, **kwargs):
@@ -494,9 +499,8 @@ class PublishFlowTests(TestCase):
         self.volume = Volume.objects.create(number=1, year=2026)
         self.issue = Issue.objects.create(volume=self.volume, number=1, publication_date='2026-03-14')
 
-    @patch('journal.views.check_deposit_status', return_value=False)
-    @patch('journal.views.deposit_to_crossref', return_value='batch-123')
-    def test_publish_auto_generates_doi_and_deposits(self, _mock_post, _mock_check):
+    @patch('journal.crossref.deposit_to_crossref', return_value='batch-123')
+    def test_publish_auto_generates_doi_and_deposits(self, _mock_post):
         self.client.force_login(self.editor)
         response = self.client.post(
             reverse('publish_article', args=[self.ms.id]),
@@ -510,7 +514,7 @@ class PublishFlowTests(TestCase):
         self.assertEqual(article.doi_status, 'pending')
         self.assertEqual(article.crossref_batch_id, 'batch-123')
 
-    @patch('journal.views.deposit_to_crossref', side_effect=Exception('network down'))
+    @patch('journal.crossref.deposit_to_crossref', side_effect=Exception('network down'))
     def test_publish_survives_crossref_failure(self, _mock_post):
         self.client.force_login(self.editor)
         response = self.client.post(
@@ -710,3 +714,217 @@ class RichTextRenderingTests(TestCase):
         resp = self.client.get(reverse('jhst_journals'))
         self.assertContains(resp, self.text)
         self.assertNotContains(resp, '&lt;p&gt;')
+
+
+# ---------------------------------------------------------------------------
+# Crossref deposit results (no real requests: every call is mocked)
+# ---------------------------------------------------------------------------
+
+def crossref_log(status, msg, doi='', state='completed'):
+    return (
+        f'<?xml version="1.0"?><doi_batch_diagnostic status="{state}" sp="x"><submission_id>1</submission_id>'
+        f'<record_diagnostic status="{status}"><doi>{doi}</doi><msg>{msg}</msg></record_diagnostic>'
+        f'</doi_batch_diagnostic>'
+    ).encode()
+
+
+@override_settings(
+    CROSSREF_LOGIN_ID='a@b.org', CROSSREF_LOGIN_PASSWORD='s3cret-pw', CROSSREF_ROLE='bcmg', CROSSREF_USE_TEST='True',
+)
+class DepositResultTests(TestCase):
+
+    def setUp(self):
+        create_all_singletons()
+        self.editor = User.objects.create_user('res_editor', 'res_editor@example.com', 'pass12345', is_editor=True)
+        self.admin = User.objects.create_superuser('res_admin', 'res_admin@example.com', 'pass12345')
+        author = User.objects.create_user('res_author', 'res_author@example.com', 'pass12345')
+        self.article = make_published_article(author)
+        Article.objects.filter(pk=self.article.pk).update(doi_status='pending', crossref_batch_id='jhst-1-2026')
+        self.article.refresh_from_db()
+        mail.outbox.clear()
+        for name in ('get', 'post', 'head'):
+            patcher = patch.object(crossref_mod.requests, name)
+            setattr(self, name, patcher.start())
+            self.addCleanup(patcher.stop)
+        self.head.return_value.status_code = 404
+        self.post.return_value.text = '<h2>SUCCESS</h2>'
+        self.reply(b'')
+
+    def reply(self, content):
+        """Crossref's submission log returns `content`; the works API finds nothing."""
+        def fake_get(url, **kwargs):
+            return mock.Mock(status_code=200 if 'submissionDownload' in url else 404, content=content)
+        self.get.side_effect = fake_get
+
+    def run_job(self):
+        out = io.StringIO()
+        call_command('deposit_pending_dois', stdout=out)
+        self.article.refresh_from_db()
+        return out.getvalue()
+
+    def test_rejection_is_recorded_and_editors_told_once(self):
+        self.reply(crossref_log('Failure', 'title must deposit with an ISSN', self.article.doi))
+        self.run_job()
+        self.run_job()
+        self.assertEqual(self.article.doi_status, 'rejected')
+        self.assertIn('ISSN', self.article.crossref_message)
+        self.assertEqual(self.editor.notifications.filter(message__startswith='DOI rejected').count(), 1)
+        self.assertEqual([m.to for m in mail.outbox], [['res_editor@example.com']])
+        self.post.assert_not_called()
+        self.client.force_login(self.editor)
+        page = self.client.get(reverse('dashboard_manuscript_detail', args=[self.article.manuscript_id]))
+        self.assertContains(page, 'title must deposit with an ISSN')
+
+    def test_invalid_file_without_doi_is_a_rejection(self):
+        self.reply(crossref_log('Failure', 'Deposited XML is not well-formed'))
+        self.run_job()
+        self.assertEqual(self.article.doi_status, 'rejected')
+
+    def test_unclear_replies_stay_pending(self):
+        for content in (
+            b'', b'not xml', b'<html><body>Failure</body></html>',
+            crossref_log('Failure', 'x', self.article.doi, state='in_process'),
+            crossref_log('Failure', 'x', '10.68763/some.other.article'),
+            crossref_log('Success', 'Successfully added', self.article.doi),
+        ):
+            self.reply(content)
+            self.run_job()
+            self.assertEqual(self.article.doi_status, 'pending', content)
+        self.assertEqual(mail.outbox, [])
+        self.post.assert_not_called()
+
+    def test_live_doi_is_registered(self):
+        self.head.return_value.status_code = 302
+        self.head.return_value.headers = {'Location': f'https://www.jhst.org/article/{self.article.id}/'}
+        self.run_job()
+        self.assertEqual(self.article.doi_status, 'registered')
+
+    def test_failed_upload_is_retried_until_received_then_not_resent(self):
+        Article.objects.filter(pk=self.article.pk).update(doi_status='failed', crossref_batch_id=None)
+        self.post.side_effect = crossref_mod.requests.ConnectionError('down')
+        self.run_job()
+        self.assertEqual(self.article.doi_status, 'failed')
+        self.post.side_effect = None
+        self.run_job()
+        self.run_job()
+        self.assertEqual(self.article.doi_status, 'pending')
+        self.assertEqual(self.post.call_count, 2)
+        # The lookup must ask for the exact file name that was uploaded.
+        uploaded = self.post.call_args.kwargs['files']['fname']
+        self.assertEqual(uploaded[0], f'{self.article.crossref_batch_id}.xml')
+        self.assertIn(f'<doi_batch_id>{self.article.crossref_batch_id}</doi_batch_id>', uploaded[1])
+        lookups = [c for c in self.get.call_args_list if 'submissionDownload' in c.args[0]]
+        self.assertEqual(lookups[-1].kwargs['params']['file_name'], uploaded[0])
+        self.assertEqual(lookups[-1].kwargs['params']['usr'], 'a@b.org/bcmg')
+
+    def test_password_never_reaches_logs_or_output(self):
+        self.get.side_effect = crossref_mod.requests.ConnectionError('GET /x?pwd=s3cret-pw')
+        with self.assertLogs('journal.crossref', 'WARNING') as logs:
+            output = self.run_job()
+        self.assertNotIn('s3cret-pw', output + ''.join(logs.output))
+        self.assertEqual(self.article.doi_status, 'pending')
+
+    def test_editor_can_resubmit_from_dashboard(self):
+        url = reverse('resubmit_doi', args=[self.article.manuscript_id])
+        page = reverse('dashboard_manuscript_detail', args=[self.article.manuscript_id])
+        self.client.force_login(self.editor)
+        self.assertNotContains(self.client.get(page), 'Resubmit to Crossref')
+        self.client.post(url)  # still pending: must not be sent again
+        self.post.assert_not_called()
+
+        Article.objects.filter(pk=self.article.pk).update(doi_status='rejected')
+        self.assertContains(self.client.get(page), 'Resubmit to Crossref')
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.force_login(self.article.manuscript.author)
+        self.client.post(url)
+        self.post.assert_not_called()
+
+        self.client.force_login(self.editor)
+        self.assertRedirects(self.client.post(url), page)
+        self.article.refresh_from_db()
+        self.assertEqual(self.article.doi_status, 'pending')
+        self.post.assert_called_once()
+
+    def test_editor_fixes_details_and_resubmits(self):
+        url = reverse('fix_doi_details', args=[self.article.manuscript_id])
+        page = reverse('dashboard_manuscript_detail', args=[self.article.manuscript_id])
+        author = self.article.manuscript.author
+        data = {
+            'title': 'Corrected Title', 'first_name': 'Ada', 'last_name': 'Obi', 'affiliation': 'PTI',
+            'orcid': 'https://orcid.org/0000-0002-1825-0097', 'co_authors': 'John Doe', 'affiliations': 'PTI',
+            'page_start': '1', 'page_end': '9',
+        }
+        self.client.force_login(self.editor)
+        self.assertRedirects(self.client.post(url, data), page)  # pending: nothing to fix
+        self.post.assert_not_called()
+
+        Article.objects.filter(pk=self.article.pk).update(doi_status='rejected', crossref_message='Bad ORCID')
+        self.client.force_login(author)
+        self.client.post(url, data)
+        self.post.assert_not_called()
+
+        self.client.force_login(self.editor)
+        self.assertContains(self.client.get(url), 'Bad ORCID')
+        bad = self.client.post(url, {**data, 'orcid': '0000-0002-1825-0098', 'page_end': '0'})
+        self.assertContains(bad, 'not a valid ORCID')
+        self.post.assert_not_called()
+
+        self.assertRedirects(self.client.post(url, data), page)
+        self.article.refresh_from_db()
+        author.refresh_from_db()
+        self.assertEqual(self.article.doi_status, 'pending')
+        self.assertEqual((author.last_name, author.orcid), ('Obi', '0000-0002-1825-0097'))
+        self.assertEqual((self.article.page_start, self.article.page_end), (1, 9))
+        sent = self.post.call_args.kwargs['files']['fname'][1]
+        for text in ('Corrected Title', '<surname>Obi</surname>', '<surname>Doe</surname>',
+                     'https://orcid.org/0000-0002-1825-0097<', '<last_page>9</last_page>'):
+            self.assertIn(text, sent)
+        self.assertEqual(LogEntry.objects.filter(user=self.editor).count(), 3)
+        self.assertEqual(mail.outbox, [])  # correcting details must not re-send status emails
+
+    def test_invalid_orcid_is_left_out_of_the_deposit(self):
+        author = self.article.manuscript.author
+        author.orcid = '1234'
+        self.assertNotIn('<ORCID', build_crossref_xml(self.article))
+
+    def test_admin_can_resubmit_only_when_needed(self):
+        self.client.force_login(self.admin)
+        url = reverse('admin:journal_article_change', args=[self.article.id])
+        data = {'manuscript': self.article.manuscript_id, 'issue': self.article.issue_id, '_resubmit_crossref': '1'}
+        self.assertNotContains(self.client.get(url), 'Resubmit to Crossref')
+        self.client.post(url, data)
+        self.post.assert_not_called()
+
+        Article.objects.filter(pk=self.article.pk).update(doi_status='rejected', crossref_message='No ISSN')
+        page = self.client.get(url)
+        self.assertContains(page, 'Resubmit to Crossref')
+        self.assertContains(page, 'No ISSN')
+        self.assertRedirects(self.client.post(url, data), url)
+        self.article.refresh_from_db()
+        self.assertEqual((self.article.doi_status, self.article.crossref_message), ('pending', ''))
+        self.assertNotEqual(self.article.crossref_batch_id, 'jhst-1-2026')
+
+        Article.objects.filter(pk=self.article.pk).update(doi_status='rejected')
+        self.client.post(reverse('admin:journal_article_changelist'), {
+            'action': 'resubmit_to_crossref', '_selected_action': [self.article.id],
+        })
+        self.assertEqual(self.post.call_count, 2)
+
+
+class OrcidTests(TestCase):
+
+    def test_checksum(self):
+        for good in ('0000-0002-1825-0097', '0000-0003-2902-018X', '0009-0000-3995-4862'):
+            self.assertTrue(is_valid_orcid(good), good)
+        for bad in ('0000-0002-1825-0098', '0000-0002-1825-009', '1234', '', None):
+            self.assertFalse(is_valid_orcid(bad), bad)
+
+    def test_profile_accepts_links_and_reports_mistakes(self):
+        user = User.objects.create_user('orcid_user', 'orcid@example.com', 'pass12345')
+        for typed, stored in (('https://orcid.org/0000-0003-2902-018x', '0000-0003-2902-018X'), ('', None)):
+            form = UserProfileForm({'email': user.email, 'orcid': typed}, instance=user)
+            self.assertTrue(form.is_valid(), form.errors)
+            self.assertEqual(form.save().orcid, stored)
+        self.client.force_login(user)
+        page = self.client.post(reverse('profile'), {'email': user.email, 'orcid': '0000-0003-2902-0181'})
+        self.assertContains(page, 'not a valid ORCID')

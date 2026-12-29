@@ -2,9 +2,13 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.http import FileResponse, Http404
 from django.contrib.auth import login, get_user_model
 from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_POST
 from django.utils import timezone
 from django.db.models import Q
 from django.contrib import messages
+from django.contrib.admin.models import CHANGE, LogEntry
+from django.contrib.contenttypes.models import ContentType
+from django.db import transaction
 from django.core.mail import send_mail
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
@@ -13,10 +17,10 @@ from django.utils.encoding import force_bytes, force_str
 from django.template.loader import render_to_string
 from django.urls import reverse
 
-from .forms import ResearcherRegistrationForm, ManuscriptForm, ReviewForm, VolumeForm, IssueForm, UserProfileForm, RevisionForm, PaymentProofForm
+from .forms import ResearcherRegistrationForm, ManuscriptForm, ReviewForm, VolumeForm, IssueForm, UserProfileForm, RevisionForm, PaymentProofForm, DoiDetailsForm
 from .models import Manuscript, Review, User, Issue, Article, Volume, Notification, Announcement
 from .decorators import verified_email_required
-from .crossref import generate_doi, deposit_to_crossref, check_deposit_status
+from .crossref import generate_doi, submit_article
 from pages.models import PublicationFeesPage
 
 def _send_notification_email(subject, message, recipient_list, html_message=None):
@@ -934,32 +938,20 @@ def publish_article(request, manuscript_id):
         article.save(update_fields=['doi'])
 
         # Deposit metadata with Crossref. Publishing never fails because of
-        # Crossref: failures leave the article 'pending' for retry via
-        # `python manage.py deposit_pending_dois` (run as a cPanel cron).
-        try:
-            batch_id = deposit_to_crossref(article)
-            article.crossref_batch_id = batch_id
-            if check_deposit_status(article):
-                article.doi_status = 'registered'
-                messages.success(
-                    request,
-                    f"Article published to {issue} and DOI {article.doi} registered with Crossref."
-                )
-            else:
-                article.doi_status = 'pending'
-                messages.success(
-                    request,
-                    f"Article published to {issue} with DOI {article.doi} "
-                    "(pending Crossref registration — live within ~30 minutes)."
-                )
-        except Exception as exc:  # noqa: BLE001 — keep the article even if deposit fails
-            article.doi_status = 'failed'
+        # Crossref: `python manage.py deposit_pending_dois` (a cron job) retries
+        # failed uploads and picks up whether Crossref accepted the deposit.
+        if submit_article(article):
+            messages.success(
+                request,
+                f"Article published to {issue} with DOI {article.doi} "
+                "(pending Crossref registration, usually live within about 30 minutes)."
+            )
+        else:
             messages.warning(
                 request,
                 f"Article published to {issue} with DOI {article.doi}, "
-                f"but the Crossref deposit failed and will be retried: {exc}"
+                f"but the Crossref upload failed and will be retried: {article.crossref_message}"
             )
-        article.save(update_fields=['doi_status', 'crossref_batch_id'])
 
         # Update manuscript status
         manuscript.status = 'published'
@@ -986,6 +978,54 @@ def publish_article(request, manuscript_id):
     
     issues = Issue.objects.all()
     return render(request, 'dashboard/publish_article.html', {'manuscript': manuscript, 'issues': issues})
+
+@login_required
+def fix_doi_details(request, manuscript_id):
+    if not request.user.is_editor:
+        return redirect('dashboard')
+
+    article = get_object_or_404(Article, manuscript_id=manuscript_id)
+    if article.doi_status not in ('failed', 'rejected') or not article.doi:
+        messages.warning(request, f"Nothing to fix: the DOI status is {article.get_doi_status_display()}.")
+        return redirect('dashboard_manuscript_detail', manuscript_id=manuscript_id)
+
+    form = DoiDetailsForm(request.POST or None, article=article)
+    if request.method == 'POST' and form.is_valid():
+        with transaction.atomic():
+            for target, names in form.save().items():
+                # Shows up under "History" for that object in the admin.
+                LogEntry.objects.log_action(
+                    user_id=request.user.pk,
+                    content_type_id=ContentType.objects.get_for_model(target).pk,
+                    object_id=target.pk,
+                    object_repr=str(target)[:200],
+                    action_flag=CHANGE,
+                    change_message=f"Changed {', '.join(names)} while fixing the DOI of article {article.pk}.",
+                )
+        if submit_article(article):
+            messages.success(request, "Saved and sent to Crossref. The result usually arrives within about 30 minutes.")
+        else:
+            messages.error(request, f"Saved, but Crossref could not be reached. It will be retried: {article.crossref_message}")
+        return redirect('dashboard_manuscript_detail', manuscript_id=manuscript_id)
+
+    return render(request, 'dashboard/fix_doi_details.html', {
+        'form': form, 'article': article, 'manuscript': article.manuscript,
+    })
+
+@login_required
+@require_POST
+def resubmit_doi(request, manuscript_id):
+    if not request.user.is_editor:
+        return redirect('dashboard')
+
+    article = get_object_or_404(Article, manuscript_id=manuscript_id)
+    if article.doi_status not in ('failed', 'rejected') or not article.doi:
+        messages.warning(request, f"Not resubmitted: the DOI status is {article.get_doi_status_display()}.")
+    elif submit_article(article):
+        messages.success(request, "Sent to Crossref. The result usually arrives within about 30 minutes.")
+    else:
+        messages.error(request, f"Could not reach Crossref, it will be retried: {article.crossref_message}")
+    return redirect('dashboard_manuscript_detail', manuscript_id=manuscript_id)
 
 @login_required
 def dashboard_manuscript_detail(request, manuscript_id):

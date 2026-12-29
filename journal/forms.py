@@ -4,6 +4,7 @@ from django.contrib.auth.forms import (
     PasswordResetForm, SetPasswordForm,
 )
 from .models import User, Manuscript, Review, Volume, Issue
+from .orcid import normalize_orcid, validate_orcid
 
 _LOGIN_INPUT = (
     'w-full px-4 py-3 border border-slate-300 rounded-lg shadow-sm '
@@ -11,6 +12,18 @@ _LOGIN_INPUT = (
     'text-sm dark:bg-card-dark dark:border-slate-600 dark:text-white '
     'transition-all duration-200'
 )
+
+class OrcidField(forms.CharField):
+    """Accepts a bare ORCID or a pasted orcid.org link."""
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault('label', 'ORCID')
+        kwargs.setdefault('help_text', 'Format: XXXX-XXXX-XXXX-XXXX')
+        super().__init__(required=False, empty_value=None, validators=[validate_orcid], **kwargs)
+
+    def to_python(self, value):
+        value = super().to_python(value)
+        return normalize_orcid(value) if value else value
 
 class CustomPasswordChangeForm(PasswordChangeForm):
     def __init__(self, *args, **kwargs):
@@ -21,6 +34,8 @@ class CustomPasswordChangeForm(PasswordChangeForm):
             })
 
 class ResearcherRegistrationForm(UserCreationForm):
+    orcid = OrcidField()
+
     class Meta:
         model = User
         fields = ['username', 'email', 'first_name', 'last_name', 'affiliation', 'orcid']
@@ -148,6 +163,8 @@ class CustomSetPasswordForm(SetPasswordForm):
             field.widget.attrs.update({'class': _LOGIN_INPUT})
 
 class UserProfileForm(forms.ModelForm):
+    orcid = OrcidField()
+
     class Meta:
         model = User
         fields = ['email', 'first_name', 'last_name', 'affiliation', 'orcid', 'avatar']
@@ -158,6 +175,55 @@ class UserProfileForm(forms.ModelForm):
             field.widget.attrs.update({
                 'class': 'w-full px-4 py-3 border border-slate-300 rounded shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary text-sm dark:bg-card-dark dark:border-slate-600 dark:text-white transition-all duration-200'
             })
+
+class DoiDetailsForm(forms.Form):
+    """The per-article details sent to Crossref, which live on three models."""
+
+    title = forms.CharField(max_length=255, label='Article title')
+    first_name = forms.CharField(max_length=150, required=False, label="Main author's first name(s)")
+    last_name = forms.CharField(max_length=150, label="Main author's surname")
+    affiliation = forms.CharField(max_length=255, required=False, label="Main author's affiliation")
+    orcid = OrcidField(label="Main author's ORCID")
+    co_authors = forms.CharField(
+        max_length=500, required=False, label='Co-authors', help_text='Full names, separated by commas')
+    affiliations = forms.CharField(
+        required=False, label="Co-authors' affiliations", widget=forms.Textarea(attrs={'rows': 2}))
+    page_start = forms.IntegerField(required=False, min_value=1, label='First page')
+    page_end = forms.IntegerField(required=False, min_value=1, label='Last page')
+
+    def __init__(self, *args, article, **kwargs):
+        self.manuscript = article.manuscript
+        self.author = article.manuscript.author
+        # Which object each field is stored on.
+        self.targets = {
+            'title': self.manuscript, 'co_authors': self.manuscript, 'affiliations': self.manuscript,
+            'first_name': self.author, 'last_name': self.author, 'affiliation': self.author, 'orcid': self.author,
+            'page_start': article, 'page_end': article,
+        }
+        kwargs['initial'] = {name: getattr(target, name) for name, target in self.targets.items()}
+        super().__init__(*args, **kwargs)
+        for field in self.fields.values():
+            field.widget.attrs['class'] = 'w-full px-4 py-3 border border-slate-300 rounded shadow-sm focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary text-sm dark:bg-card-dark dark:border-slate-600 dark:text-white transition-all duration-200'
+
+    def clean(self):
+        cleaned = super().clean()
+        start, end = cleaned.get('page_start'), cleaned.get('page_end')
+        if end and not start:
+            self.add_error('page_start', 'Enter the first page as well.')
+        elif start and end and end < start:
+            self.add_error('page_end', 'The last page cannot be before the first page.')
+        return cleaned
+
+    def save(self):
+        """Save changed fields only. Returns {object: [changed labels]}."""
+        changed = {}
+        for name, target in self.targets.items():
+            if name in self.changed_data:
+                setattr(target, name, self.cleaned_data[name])
+                changed.setdefault(target, []).append(name)
+        for target, names in changed.items():
+            target.save(update_fields=names)
+        return changed
 
 class RevisionForm(forms.ModelForm):
     class Meta:

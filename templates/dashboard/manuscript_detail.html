@@ -170,6 +170,18 @@
 
   <!-- Right Column: Actions & Workflow -->
   <div class="space-y-6">
+    {% if manuscript.article.doi_status == 'rejected' or manuscript.article.doi_status == 'failed' %}
+    <div class="bg-red-50 dark:bg-red-900/10 rounded p-6 border border-red-200 dark:border-red-800/30">
+      <h3 class="text-sm font-bold text-red-800 dark:text-red-200 mb-2">DOI: {{ manuscript.article.get_doi_status_display }}</h3>
+      <p class="text-xs text-red-700 dark:text-red-300 break-words">{{ manuscript.article.crossref_message }}</p>
+      <p class="text-xs text-red-700 dark:text-red-300 mt-2">{% if manuscript.article.doi_status == 'rejected' %}Correct the problem first, then resubmit.{% else %}This is retried automatically, or you can resend it now.{% endif %}</p>
+      <a href="{% url 'fix_doi_details' manuscript.id %}" class="block w-full text-center bg-red-600 hover:bg-red-700 text-white font-bold py-2 rounded transition shadow-sm text-sm mt-4">Fix DOI details</a>
+      <form method="post" action="{% url 'resubmit_doi' manuscript.id %}" class="mt-2">
+        {% csrf_token %}
+        <button type="submit" class="w-full border border-red-300 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/30 font-bold py-2 rounded transition text-sm">Resubmit to Crossref</button>
+      </form>
+    </div>
+    {% endif %}
     <!-- Payment Status -->
     <div
       class="bg-white dark:bg-card-dark rounded shadow-card p-6 border border-slate-200 dark:border-slate-800/50"
