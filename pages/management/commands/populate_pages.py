@@ -262,7 +262,7 @@ class Command(BaseCommand):
                 'archiving, and journal management.'
             ),
             'international_label': 'International Authors',
-            'international_fee': '$20',
+            'international_fee': '$40',
             'international_currency': 'USD',
             'domestic_label': 'Domestic Authors (Nigeria)',
             'domestic_fee': '₦50,000',
@@ -781,8 +781,8 @@ class Command(BaseCommand):
                 'technical quality.'
             ),
             'publication_fees_text': _p(
-                'An article publication fee of Fifty Thousand Naira only (₦50,000.00) or One '
-                'Hundred Dollars (100 USD) will be charged on any article accepted for publication. '
+                'An article publication fee of Fifty Thousand Naira only (₦50,000.00) or '
+                'Forty Dollars (40 USD) will be charged on any article accepted for publication. '
                 'Payment details are on the Publication Fees page.'
             ),
             'checklist_items': _ul(
