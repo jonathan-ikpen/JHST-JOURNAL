@@ -27,9 +27,9 @@
           <h3 class="font-bold text-xl text-primary mb-2">
             {{ journal.name }}
           </h3>
-          <p class="text-sm text-gray-600 dark:text-gray-400 mb-4 flex-grow">
-            {{ journal.description }}
-          </p>
+          <div class="text-sm text-gray-600 dark:text-gray-400 mb-4 flex-grow space-y-2">
+            {{ journal.description|safe }}
+          </div>
           <div class="text-sm font-semibold text-gray-500 mb-4">
             ISSN: {{ journal.issn }}
           </div>

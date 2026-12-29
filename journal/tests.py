@@ -14,6 +14,7 @@ from pages.models import (
     ArchivingPolicyPage, PlagiarismPolicyPage, SubscriptionAdvertisingPage,
     EditorialPolicyPage, PublicationSchedulePage, GuidelinesPage,
     ReviewerGuidelinesPage, MetricsPage, JhstJournalsPage, PublicationsPage,
+    OrganogramItem, PtiJournal,
 )
 from .models import Manuscript, Announcement
 
@@ -671,3 +672,34 @@ class PaymentProofTests(TestCase):
     def test_hidden_announcement_is_not_reachable(self):
         hidden = Announcement.objects.create(title='x', short_description='x', content='x', is_active=False)
         self.assertEqual(self.client.get(reverse('announcement_detail', args=[hidden.id])).status_code, 404)
+
+
+# ---------------------------------------------------------------------------
+# CMS rich text rendering
+# ---------------------------------------------------------------------------
+
+# Plain storage: the home page must not depend on a collectstatic manifest here.
+@override_settings(STATICFILES_STORAGE='django.contrib.staticfiles.storage.StaticFilesStorage')
+class RichTextRenderingTests(TestCase):
+    """Text saved by the CMS editor must render as HTML, not show its tags."""
+
+    @classmethod
+    def setUpTestData(cls):
+        create_all_singletons()
+        cls.text = '<p>Research &mdash; impact</p>'
+        cls.home_fields = ['mission_intro', 'mission_item_1', 'mission_item_2'] + [
+            f'chief_editor_para_{i}' for i in range(1, 5)
+        ]
+        HomePage.objects.filter(pk=1).update(**{field: cls.text for field in cls.home_fields})
+        OrganogramItem.objects.create(number='01', title='Editor', description=cls.text)
+        PtiJournal.objects.create(name='JHST', description=cls.text)
+
+    def test_home_page(self):
+        resp = self.client.get(reverse('index'))
+        self.assertContains(resp, self.text, count=len(self.home_fields) + 1)
+        self.assertNotContains(resp, '&lt;p&gt;')
+
+    def test_jhst_journals_page(self):
+        resp = self.client.get(reverse('jhst_journals'))
+        self.assertContains(resp, self.text)
+        self.assertNotContains(resp, '&lt;p&gt;')

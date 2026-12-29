@@ -34,12 +34,12 @@
         {{ page.about_title }}
       </h2>
       <h3 class="font-bold text-lg mb-2">{{ page.mission_heading }}</h3>
-      <p class="mb-4">
-        {{ page.mission_intro }}
-      </p>
-      <ol class="list-decimal list-inside space-y-2 mb-6">
-        <li>{{ page.mission_item_1 }}</li>
-        <li>{{ page.mission_item_2 }}</li>
+      <div class="mb-4 space-y-4">
+        {{ page.mission_intro|safe }}
+      </div>
+      <ol class="list-decimal pl-6 space-y-2 mb-6">
+        <li>{{ page.mission_item_1|safe }}</li>
+        <li>{{ page.mission_item_2|safe }}</li>
       </ol>
       <h3 class="font-bold text-lg mb-4">{{ page.organogram_heading }}</h3>
       <div class="space-y-4 relative pl-8">
@@ -55,7 +55,7 @@
             <div
               class="organogram-description border border-border-light dark:border-border-dark"
             >
-              {{ item.description }}
+              {{ item.description|safe }}
             </div>
           </div>
         </div>
@@ -75,10 +75,10 @@
           src="{% if page.chief_editor_photo %}{{ page.chief_editor_photo.url }}{% else %}{% static 'assets/images/chief_editor.jpg' %}{% endif %}"
         />
         <div>
-          <p class="mb-4 leading-relaxed">{{ page.chief_editor_para_1 }}</p>
-          <p class="mb-4 leading-relaxed">{{ page.chief_editor_para_2 }}</p>
-          <p class="mb-4 leading-relaxed">{{ page.chief_editor_para_3 }}</p>
-          <p class="mb-4 leading-relaxed">{{ page.chief_editor_para_4 }}</p>
+          <div class="mb-4 space-y-4 leading-relaxed">{{ page.chief_editor_para_1|safe }}</div>
+          <div class="mb-4 space-y-4 leading-relaxed">{{ page.chief_editor_para_2|safe }}</div>
+          <div class="mb-4 space-y-4 leading-relaxed">{{ page.chief_editor_para_3|safe }}</div>
+          <div class="mb-4 space-y-4 leading-relaxed">{{ page.chief_editor_para_4|safe }}</div>
           <p class="font-semibold text-primary">{{ page.chief_editor_name }}</p>
           <p class="text-sm text-gray-600 dark:text-gray-400">
             {{ page.chief_editor_role }}
