@@ -143,6 +143,8 @@ class PublicationFeesPage(SingletonMixin, models.Model):
     waiver_policy_text     = RichTextField()
     payment_methods_title  = models.CharField(max_length=100, default='Payment Methods')
     payment_methods_text   = RichTextField()
+    payment_proof_title    = models.CharField(max_length=100, default='How to submit your proof of payment')
+    payment_proof_text     = RichTextField(blank=True, help_text='Steps shown on the Publication Fees page. Leave empty to hide them.')
     bank_account_name      = models.CharField(max_length=200, blank=True)
     bank_account_number    = models.CharField(max_length=50, blank=True)
     bank_name              = models.CharField(max_length=100, blank=True)

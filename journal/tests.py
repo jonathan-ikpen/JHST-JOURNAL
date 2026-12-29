@@ -693,11 +693,18 @@ class RichTextRenderingTests(TestCase):
         HomePage.objects.filter(pk=1).update(**{field: cls.text for field in cls.home_fields})
         OrganogramItem.objects.create(number='01', title='Editor', description=cls.text)
         PtiJournal.objects.create(name='JHST', description=cls.text)
+        PublicationFeesPage.objects.filter(pk=1).update(payment_proof_text=cls.text)
 
     def test_home_page(self):
         resp = self.client.get(reverse('index'))
         self.assertContains(resp, self.text, count=len(self.home_fields) + 1)
         self.assertNotContains(resp, '&lt;p&gt;')
+
+    def test_payment_proof_instructions(self):
+        url = reverse('publication_fees')
+        self.assertContains(self.client.get(url), self.text)
+        PublicationFeesPage.objects.filter(pk=1).update(payment_proof_text='')
+        self.assertNotContains(self.client.get(url), 'How to submit your proof of payment')
 
     def test_jhst_journals_page(self):
         resp = self.client.get(reverse('jhst_journals'))

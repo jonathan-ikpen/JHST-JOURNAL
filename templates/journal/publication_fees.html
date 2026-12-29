@@ -71,13 +71,10 @@
           <p><strong>Bank:</strong> {{ page.bank_name }}</p>
         </div>
         {% endif %}
-        <h3 class="text-lg font-bold text-gray-800 dark:text-gray-100 mb-3">How to submit your proof of payment</h3>
-        <ol class="list-decimal pl-6 space-y-1 mb-6">
-          <li>Log in and open <a href="{% url 'my_submissions' %}" class="text-primary hover:underline">My Submissions</a>.</li>
-          <li>Open the accepted manuscript you paid for.</li>
-          <li>Under <strong>Publication Fee</strong>, upload your receipt (PDF, JPG or PNG, up to 5 MB).</li>
-          <li>The editorial office will check it, and you will be notified once your payment is confirmed.</li>
-        </ol>
+        {% if page.payment_proof_text %}
+        <h3 class="text-lg font-bold text-gray-800 dark:text-gray-100 mb-3">{{ page.payment_proof_title }}</h3>
+        <div class="mb-6">{{ page.payment_proof_text|safe }}</div>
+        {% endif %}
         {% if page.payment_confirm_phone or page.payment_confirm_email %}
         <p>
           <strong>To confirm your payment:</strong>

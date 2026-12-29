@@ -113,6 +113,9 @@ class PublicationFeesPageAdmin(SingletonPageAdmin):
             'bank_account_name', 'bank_account_number', 'bank_name',
             'payment_confirm_phone', 'payment_confirm_email',
         )}),
+        ('Proof of Payment Instructions', {'fields': (
+            'payment_proof_title', 'payment_proof_text',
+        )}),
     )
 
 

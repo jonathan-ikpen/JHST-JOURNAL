@@ -284,6 +284,15 @@ class Command(BaseCommand):
                 'Pay by bank transfer to the account below, and only after your manuscript has '
                 'been accepted for publication.'
             ),
+            'payment_proof_title': 'How to submit your proof of payment',
+            'payment_proof_text': (
+                '<ol>'
+                '<li>Log in and open <a href="/dashboard/my-submissions/">My Submissions</a>.</li>'
+                '<li>Open the accepted manuscript you paid for.</li>'
+                '<li>Under <strong>Publication Fee</strong>, upload your receipt (PDF, JPG or PNG, up to 5 MB).</li>'
+                '<li>The editorial office will check it, and you will be notified once your payment is confirmed.</li>'
+                '</ol>'
+            ),
             'bank_account_name': 'PTI RESEARCH GRANT',
             'bank_account_number': '1229744647',
             'bank_name': 'Zenith Bank',
